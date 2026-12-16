@@ -185,14 +185,15 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),3200)};
 
 /* ---------- configurações ---------- */
-const DEF={pw:210,ph:297,len:15,folga:2,il:11,it:14,ir:11,ib:14,off:1.5,gap:2,rot:true,lin:true,
+const DEF={pw:210,ph:297,len:15,folga:1,il:11,it:14,ir:11,ib:14,off:1.5,gap:2,rot:true,lin:true,
   pAcC:0,pAcS:35,pArC:20,pArS:15,pAc5C:25,pAc6C:15,pTrI:30,pTrB:25,trGap:6,sang:1,taxa:0,dmin:5,dpct:0,val:7,pixChave:'42856590000107',pixNome:'ESPATULLARE',pixCidade:'FLORIANOPOLIS'};
 let S={...DEF};
 try{Object.assign(S,JSON.parse(localStorage.getItem('esp_orc')||'{}'))}catch(e){}
 if(S.preco&&!S.pAcC)S.pAcC=S.preco;
 if((S.pv||0)<2){S.pAcS=35;S.pArS=15;S.pArC=20}
 if((S.pv||0)<3){S.pAc5C=25;S.pAc6C=15}
-if((S.pv||0)<4){S.pTrI=30;S.pTrB=25;S.pv=4;try{localStorage.setItem('esp_orc',JSON.stringify(S))}catch(e){}}
+if((S.pv||0)<4){S.pTrI=30;S.pTrB=25}
+if((S.pv||0)<5){S.folga=1;S.pv=5;try{localStorage.setItem('esp_orc',JSON.stringify(S))}catch(e){}}
 const saveS=()=>{try{localStorage.setItem('esp_orc',JSON.stringify(S))}catch(e){}};
 for(const k of Object.keys(DEF)){
   const el=$('#s_'+k);if(!el)continue;
@@ -492,9 +493,11 @@ function chaikin(p){const o=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1
 
 /* ---------- encaixe na folha (MaxRects) ---------- */
 const FMT=()=>({A4:[S.pw,S.ph],A5:[148,210],A6:[105,148]});
-function area0(pw=S.pw,ph=S.ph){const f=S.folga,L=S.len;// mesmas marcas em A4, A5 e A6; só os cantos das marcas ficam bloqueados
+function area0(pw=S.pw,ph=S.ph){const f=Math.max(0.5,S.folga);// mesmas marcas em A4, A5 e A6
+  // as peças podem chegar perto das marcas, só não podem encostar nelas:
+  // os "L" ficam na borda da área útil e o quadrado preto (5 mm) no canto superior esquerdo é o único obstáculo dentro dela
   return{x0:S.il+f,y0:S.it+f,x1:pw-S.ir-f,y1:ph-S.ib-f,
-  obs:[{x:0,y:0,w:S.il+L+f,h:S.it+L+f},{x:pw-S.ir-L-f,y:0,w:S.ir+L+f,h:S.it+L+f},{x:0,y:ph-S.ib-L-f,w:S.il+L+f,h:S.ib+L+f}]}}
+  obs:[{x:0,y:0,w:S.il+5+f,h:S.it+5+f}]}}
 function newSheet(fmt='A4'){const [pw,ph]=FMT()[fmt],A=area0(pw,ph),g=S.gap;const sh={fmt,pw,ph,free:[{x:A.x0,y:A.y0,w:A.x1-A.x0+g,h:A.y1-A.y0+g}],items:[]};
   if(sh.free[0].w<=0||sh.free[0].h<=0)sh.free=[];for(const o of A.obs)split(sh,o);return sh}
 const hit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
@@ -640,9 +643,7 @@ function svgSheet(sh,mode){// mode: 'prev' | 'file'
   let s=`<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">`;
   if(!file){const A=area0(W,H),L=S.len,t=0.5;
     s+=`<defs><pattern id="ht" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="3" stroke="#9aa0a6" stroke-width=".35"/></pattern></defs>`+
-    `<rect width="${W}" height="${H}" fill="#fff"/><rect width="${S.il+L}" height="${S.it+L}" fill="url(#ht)" opacity=".7"/>`+
-    `<rect x="${W-S.ir-L}" width="${S.ir+L}" height="${S.it+L}" fill="url(#ht)" opacity=".7"/>`+
-    `<rect x="0" y="${H-S.ib-L}" width="${S.il+L}" height="${S.ib+L}" fill="url(#ht)" opacity=".7"/>`+
+    `<rect width="${W}" height="${H}" fill="#fff"/>`+
     `<rect x="${A.x0}" y="${A.y0}" width="${A.x1-A.x0}" height="${A.y1-A.y0}" fill="none" stroke="#e2357a" stroke-width=".3" stroke-dasharray="2 1.5" opacity=".55"/>`+
     `<rect x="${S.il}" y="${S.it}" width="5" height="5" fill="#111"/>`+
     `<path d="M${W-S.ir-L} ${S.it}H${W-S.ir}V${S.it+L}M${S.il} ${H-S.ib-L}V${H-S.ib}H${S.il+L}" fill="none" stroke="#111" stroke-width="${t}"/>`}

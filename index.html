@@ -405,9 +405,10 @@ function processBg(a){
   {const cd=c.getContext('2d').getImageData(0,0,c.width,c.height).data,cx=c.width/2,cy=c.height/2,st=Math.max(1,Math.round(Math.max(c.width,c.height)/400));let r2=0;
    for(let y=0;y<c.height;y+=st)for(let x=0;x<c.width;x+=st)if(cd[(y*c.width+x)*4+3]>40){const d=(x-cx)**2+(y-cy)**2;if(d>r2)r2=d}
    a.rN=(Math.sqrt(r2)||c.height/2)/c.height}
-  a.cutC=c;a.ar=c.width/c.height;a.ver++;a.url=null;a.urlR=null;a.blob=null;a.blobR=null;a.geo=null;
+  a.cutC=c;a.ar=c.width/c.height;a.ver++;dropCache(a);a.geo=null;
 }
 
+function dropCache(a){for(const u of Object.values(a.blobs||{}))URL.revokeObjectURL(u);a.urls={};a.blobs={}}
 const isShape=a=>a.cut==='circle'||a.cut==='square';
 function sizeMM(a){
   if(isShape(a)){const D=Math.max(0.3,num(a.csize))*10,off=Math.max(0,S.off);
@@ -429,7 +430,7 @@ function shapeCanvas(a,T,W,H,fill){// fundo branco no formato do recorte + arte 
 function geom(a){
   const {W,H}=sizeMM(a),off=Math.max(0,S.off),key=[W,H,off,a.cut,a.ver,a.csize,a.cob,S.sang].join('|');
   if(a.geo&&a.geo.key===key)return a.geo;
-  if(a.blob)URL.revokeObjectURL(a.blob);if(a.blobR)URL.revokeObjectURL(a.blobR);a.url=a.urlR=a.blob=a.blobR=null;
+  dropCache(a);
   let g;
   if(isShape(a)){const D=Math.max(0.3,num(a.csize))*10,fill=a.cob==='fill',b=fill?Math.max(0,S.sang):0,T=D+2*b;
     const loop=a.cut==='circle'?Array.from({length:120},(_,i)=>{const t=i/120*Math.PI*2;return[b+D/2+Math.cos(t)*D/2,b+D/2+Math.sin(t)*D/2]}):[[b,b],[b+D,b],[b+D,b+D],[b,b+D]];
@@ -536,33 +537,41 @@ function layoutWith(mode,sc,ord){PM=mode;SC=sc;
 const cmp=(a,b)=>{for(let i=0;i<a.length;i++){const d=a[i]-b[i];if(Math.abs(d)>1e-6)return d}return 0};
 /* ---------- encaixe intercalado (mesma arte): usa o formato real do recorte ---------- */
 function profile(a,rot){// contorno da peça dilatado em meio espaço; perfil esquerda/direita por linha (px)
-  const g=a.geo,k=4,bw=rot?g.bh:g.bw,bh=rot?g.bw:g.bh,hp=Math.max(0,S.gap)/2,pad=Math.ceil(hp*k)+2;
-  const key=[g.key,rot,S.gap].join('|');a._prof=a._prof||{};if(a._prof[key])return a._prof[key];
+  const g=a.geo,k=4,n=rot%4,bw=n%2?g.bh:g.bw,bh=n%2?g.bw:g.bh,hp=Math.max(0,S.gap)/2,pad=Math.ceil(hp*k)+2;
+  const key=[g.key,n,S.gap].join('|');a._prof=a._prof||{};if(a._prof[key])return a._prof[key];
   const c=document.createElement('canvas');c.width=Math.ceil(bw*k)+2*pad;c.height=Math.ceil(bh*k)+2*pad;const x=c.getContext('2d');
-  let loops=g.loops.length?g.loops:[[[0,0],[g.bw,0],[g.bw,g.bh],[0,g.bh]]];
-  if(rot)loops=loops.map(l=>l.map(([u,v])=>[g.bh-v,u]));
+  let loops=g.loops.length?g.loops:[[[0,0],[g.bw,0],[g.bw,g.bh],[0,g.bh]]],cw=g.bw,ch=g.bh;
+  for(let i=0;i<n;i++){const H0=ch;loops=loops.map(l=>l.map(([u,v])=>[H0-v,u]));[cw,ch]=[ch,cw]}
   x.beginPath();for(const l of loops){l.forEach(([u,v],i)=>i?x.lineTo(pad+u*k,pad+v*k):x.moveTo(pad+u*k,pad+v*k));x.closePath()}
   x.fillStyle='#000';x.fill();if(hp>0){x.lineWidth=2*hp*k;x.lineJoin='round';x.strokeStyle='#000';x.stroke()}
   const d=x.getImageData(0,0,c.width,c.height).data,H=c.height,W=c.width,L=new Int32Array(H).fill(-1),R=new Int32Array(H).fill(-1);
   for(let y=0;y<H;y++){for(let i=0;i<W;i++)if(d[(y*W+i)*4+3]>60){L[y]=i;break}if(L[y]>=0)for(let i=W-1;i>=0;i--)if(d[(y*W+i)*4+3]>60){R[y]=i;break}}
-  const pf={k,L,R,H,bw,bh,pad};a._prof[key]=pf;return pf}
-function clash(pf,dy,ox){// a peça deslocada (ox,dy) encosta na original?
-  const {L,R,H}=pf;for(let y=Math.max(0,dy);y<H;y++){const yb=y-dy;if(L[y]<0||L[yb]<0)continue;if(L[yb]+ox<=R[y]&&R[yb]+ox>=L[y])return true}return false}
-function patterns(a){// variações de grade: em pé/deitada × alinhada/intercalada
-  const out=[];for(const rot of S.rot?[0,1]:[0]){const pf=profile(a,rot);let px=0;
-    for(let y=0;y<pf.H;y++)if(pf.L[y]>=0)px=Math.max(px,pf.R[y]-pf.L[y]+1);
-    const dyFor=ox=>{for(let dy=1;dy<=pf.H;dy++)if(![-1,0,1].some(j=>clash(pf,dy,ox+j*px)))return dy;return pf.H};
-    const dy0=dyFor(0);out.push({rot,px:px/pf.k,dy:dy0/pf.k,ox:0,pf});
-    const ox=Math.round(px/2),dyS=Math.max(dyFor(ox),Math.ceil(dy0/2));out.push({rot,px:px/pf.k,dy:dyS/pf.k,ox:ox/pf.k,pf})}
+  const pf={k,L,R,H,W,bw,bh,pad};a._prof[key]=pf;return pf}
+// distância horizontal mínima (px) para B ficar à direita de A, com B deslocado dy linhas para baixo
+function needDx(A,B,dy){let m=-1e9;for(let y=Math.max(0,dy);y<Math.min(A.H,B.H+dy);y++){const yb=y-dy;if(A.L[y]<0||B.L[yb]<0)continue;const v=A.R[y]-B.L[yb]+1;if(v>m)m=v}return m}
+function stackDy(A){for(let dy=1;dy<=A.H;dy++){let ok=true;for(let y=dy;y<A.H&&ok;y++){const yb=y-dy;if(A.L[y]<0||A.L[yb]<0)continue;if(A.L[yb]<=A.R[y]&&A.R[yb]>=A.L[y])ok=false}if(ok)return dy}return A.H}
+function patterns(a){// variações em colunas: alinhada, intercalada e alternando de cabeça para baixo
+  const out=[];
+  for(const base of S.rot?[0,1]:[0]){const A=profile(a,base),k=A.k,rp=stackDy(A),px=Math.max(1,needDx(A,A,0));
+    out.push({cols:[{dx:0,oy:0,r:base}],P:px/k,rp:rp/k,bw:A.bw,bh:A.bh});
+    // mesma posição, colunas desencontradas (meia altura)
+    {let bestS=null;for(let oy=0;oy<rp;oy+=2){const dAB=Math.max(...[-1,0,1].map(j=>needDx(A,A,oy+j*rp))),dBA=Math.max(...[-1,0,1].map(j=>needDx(A,A,-oy+j*rp)));
+      const P=dAB+dBA;if(!bestS||P<bestS.P)bestS={P,dAB,oy}}
+      if(bestS)out.push({cols:[{dx:0,oy:0,r:base},{dx:bestS.dAB/k,oy:bestS.oy/k,r:base}],P:bestS.P/k,rp:rp/k,bw:A.bw,bh:A.bh})}
+    // colunas alternadas: uma em pé, a outra de cabeça para baixo (encaixe cabeça-pé)
+    {const B=profile(a,base+2);let bestA=null;
+      for(let oy=0;oy<rp;oy+=2){const dAB=Math.max(...[-1,0,1].map(j=>needDx(A,B,oy+j*rp))),dBA=Math.max(...[-1,0,1].map(j=>needDx(B,A,-oy+j*rp)));
+        const P=dAB+dBA;if(!bestA||P<bestA.P)bestA={P,dAB,oy}}
+      if(bestA)out.push({cols:[{dx:0,oy:0,r:base},{dx:bestA.dAB/k,oy:bestA.oy/k,r:base+2}],P:bestA.P/k,rp:rp/k,bw:A.bw,bh:A.bh})}}
   return out}
-function patFill(a,fmt){// melhor grade da arte sozinha na folha → lista de posições
-  const [pw,ph]=FMT()[fmt],A=area0(pw,ph),g=a.geo,e=1e-6;let best=[];
-  for(const P of patterns(a)){const bw=P.rot?g.bh:g.bw,bh=P.rot?g.bw:g.bh;
-    for(const sx of [0,.25,.5,.75])for(const sy of [0,.5])for(const ph0 of P.ox?[0,1]:[0]){const pos=[];
-      for(let i=0;;i++){const y=A.y0+(sy*P.dy)+i*P.dy;if(y+bh>A.y1+e)break;const off=((i+ph0)%2)*P.ox+sx*P.px;
-        for(let x=A.x0+off-P.px*Math.ceil(off/P.px);x+bw<=A.x1+e;x+=P.px){if(x<A.x0-e)continue;const r={x,y,w:bw,h:bh};
-          if(A.obs.some(o=>hit(r,o)))continue;pos.push({x,y,r:P.rot})}}
-      if(pos.length>best.length)best=pos}}
+function patFill(a,fmt,only){// melhor grade da arte sozinha na folha → lista de posições
+  const [pw,ph]=FMT()[fmt],A=area0(pw,ph),e=1e-6;let best=[],bestR=1e9;
+  for(const V of patterns(a).filter((_,i)=>only==null||i===only)){const {bw,bh,P,rp}=V;
+    for(const sx of [0,.25,.5,.75])for(const sy of [0,.25,.5,.75]){const pos=[];
+      for(let k=-1;A.x0+sx*P+k*P<=A.x1;k++)for(const c of V.cols){const x=A.x0+sx*P+k*P+c.dx;if(x<A.x0-e||x+bw>A.x1+e)continue;
+        for(let i=-2;;i++){const y=A.y0+sy*rp+i*rp+c.oy;if(y<A.y0-e)continue;if(y+bh>A.y1+e)break;
+          const r={x,y,w:bw,h:bh};if(A.obs.some(o=>hit(r,o)))continue;pos.push({x,y,r:c.r%4})}}
+      const nr=pos.filter(p=>p.r).length;if(pos.length>best.length||(pos.length===best.length&&nr<bestR)){best=pos;bestR=nr}}}
   return best.sort((p,q)=>p.y-q.y||p.x-q.x)}
 function layout(){
   const active=arts.filter(a=>a.cutC&&Math.round(num(a.qty))>0);for(const a of arts)if(a.cutC)geom(a);
@@ -614,18 +623,17 @@ function packOne(req,fmt){// tenta pôr todas as peças numa folha só do format
   PM='up';SC='tl';return null}
 
 /* ---------- desenho (SVG) ---------- */
-function canvasRot(c){const r=document.createElement('canvas');r.width=c.height;r.height=c.width;
-  const x=r.getContext('2d');x.translate(c.height,0);x.rotate(Math.PI/2);x.drawImage(c,0,0);return r}
-function artSrc(a,rot,data){
-  if(data){if(rot)return a.urlR||(a.urlR=canvasRot(IMG(a)).toDataURL('image/png'));return a.url||(a.url=IMG(a).toDataURL('image/png'))}
-  return rot?(a.blobR||'' ):(a.blob||'')}
-function prepBlobs(){return Promise.all(arts.map(async a=>{
-  const mk=c=>new Promise(r=>c.toBlob(b=>r(URL.createObjectURL(b)),'image/png'));
-  if(!a.blob)a.blob=await mk(IMG(a));
-  if(!a.blobR&&sheets.some(s=>s.items.some(i=>i.art===a&&i.r)))a.blobR=await mk(canvasRot(IMG(a)))}))}
+function canvasRot(c,n=1){n=((n%4)+4)%4;if(!n)return c;const r=document.createElement('canvas');r.width=n%2?c.height:c.width;r.height=n%2?c.width:c.height;
+  const x=r.getContext('2d');x.translate(r.width/2,r.height/2);x.rotate(n*Math.PI/2);x.drawImage(c,-c.width/2,-c.height/2);return r}
+function artSrc(a,n,data){n=+n||0;a.urls=a.urls||{};a.blobs=a.blobs||{};
+  if(data)return a.urls[n]||(a.urls[n]=canvasRot(IMG(a),n).toDataURL('image/png'));
+  return a.blobs[n]||''}
+function prepBlobs(){const need=[];for(const sh of sheets)for(const it of sh.items){const n=+it.r||0;if(!need.some(z=>z[0]===it.art&&z[1]===n))need.push([it.art,n])}
+  return Promise.all(need.map(async([a,n])=>{a.blobs=a.blobs||{};if(a.blobs[n])return;
+    a.blobs[n]=await new Promise(r=>canvasRot(IMG(a),n).toBlob(b=>r(URL.createObjectURL(b)),'image/png'))}))}
 const f2=n=>(+n.toFixed(3)).toString();
 function itemParts(it){const g=it.art.geo;let ix=g.ix,iy=g.iy,iw=g.W,ih=g.H,loops=g.loops;
-  if(it.r){const bh=g.bh;[ix,iy,iw,ih]=[bh-g.iy-g.H,g.ix,g.H,g.W];loops=loops.map(l=>l.map(([u,v])=>[bh-v,u]))}
+  let bw=g.bw,bh=g.bh;for(let n=0;n<(+it.r||0)%4;n++){const H0=bh;[ix,iy,iw,ih]=[H0-iy-ih,ix,ih,iw];loops=loops.map(l=>l.map(([u,v])=>[H0-v,u]));[bw,bh]=[bh,bw]}
   return{ix:it.x+ix,iy:it.y+iy,iw,ih,loops:loops.map(l=>l.map(([u,v])=>[it.x+u,it.y+v]))}}
 function svgSheet(sh,mode){// mode: 'prev' | 'file'
   const W=sh.pw,H=sh.ph,file=mode==='file';
@@ -651,14 +659,14 @@ function pdfDoc(list){
   const {jsPDF}=window.jspdf;
   const doc=new jsPDF({unit:'mm',format:[list[0].pw,list[0].ph],orientation:'p'});
   list.forEach((sh,k)=>{if(k)doc.addPage([sh.pw,sh.ph],'p');
-    for(const it of sh.items){const p=itemParts(it);doc.addImage(artSrc(it.art,it.r,true),'PNG',p.ix,p.iy,p.iw,p.ih,'a'+it.art.id+(it.r?'r':''),'FAST')}
+    for(const it of sh.items){const p=itemParts(it);doc.addImage(artSrc(it.art,it.r,true),'PNG',p.ix,p.iy,p.iw,p.ih,'a'+it.art.id+'r'+(+it.r||0)+'v'+it.art.ver,'FAST')}
     if(S.lin){doc.setDrawColor(255,0,0);doc.setLineWidth(0.1);
       for(const it of sh.items)for(const l of itemParts(it).loops){const d=[];for(let i=1;i<l.length;i++)d.push([l[i][0]-l[i-1][0],l[i][1]-l[i-1][1]]);doc.lines(d,l[0][0],l[0][1],[1,1],'S',true)}}});
   return doc}
 
 function previewCanvas(sh,label=true){const k=6,W=sh.pw,H=sh.ph,c=document.createElement('canvas');c.width=W*k;c.height=H*k;
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.scale(k,k);
-  for(const it of sh.items){const p=itemParts(it);x.drawImage(it.r?canvasRot(IMG(it.art)):IMG(it.art),p.ix,p.iy,p.iw,p.ih)}
+  for(const it of sh.items){const p=itemParts(it);x.drawImage(canvasRot(IMG(it.art),+it.r||0),p.ix,p.iy,p.iw,p.ih)}
   x.strokeStyle='rgba(226,53,122,.7)';x.lineWidth=0.25;x.setLineDash([1.2,0.8]);
   for(const it of sh.items)for(const l of itemParts(it).loops){x.beginPath();l.forEach(([u,v],i)=>i?x.lineTo(u,v):x.moveTo(u,v));x.closePath();x.stroke()}
   x.setLineDash([]);if(label){x.fillStyle='rgba(42,22,48,.55)';x.font='600 4px "Nunito Sans",sans-serif';x.fillText('Prévia · Espatullare',S.il,S.it+6)}
@@ -683,7 +691,7 @@ function zip(files){// [{name, data:Uint8Array}] — sem compressão
 async function png300(sh){// folha inteira, fundo transparente, 300 dpi gravados no arquivo
   const k=300/25.4,W=sh.pw,H=sh.ph,c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(H*k);
   const x=c.getContext('2d');x.scale(c.width/W,c.height/H);
-  for(const it of sh.items){const p=itemParts(it);x.drawImage(it.r?canvasRot(IMG(it.art)):IMG(it.art),p.ix,p.iy,p.iw,p.ih)}
+  for(const it of sh.items){const p=itemParts(it);x.drawImage(canvasRot(IMG(it.art),+it.r||0),p.ix,p.iy,p.iw,p.ih)}
   // âncoras brancas de 3 px nos 4 cantos: o Studio não apara a transparência e o PNG entra com a folha inteira (branco não imprime)
   x.setTransform(1,0,0,1,0,0);x.fillStyle='#fff';const q=3;
   for(const [ax,ay] of [[0,0],[c.width-q,0],[0,c.height-q],[c.width-q,c.height-q]])x.fillRect(ax,ay,q,q);
@@ -936,7 +944,7 @@ renderPedido();renderTrs();renderSheets();renderQuote();
 const setDl=d=>{dl=d;$('#dlh').textContent=''};
 setDl(null);
 if(window.claude&&window.claude.use)window.claude.use('downloads').then(setDl).catch(()=>setDl(null));
-window.__esp={patFill,arts,trs,addTr,renderTrs,get trSheets(){return trSheets},trPNG,ests,addEst,renderPedido,get SUG(){return SUG},png300,ped,outros,calc,arts,addFile,get sheets(){return sheets},svgSheet,pdfDoc,S,orcamentoPDF,pixCode,pacote};
+window.__esp={patFill,patterns,previewCanvas,newSheet,arts,trs,addTr,renderTrs,get trSheets(){return trSheets},trPNG,ests,addEst,renderPedido,get SUG(){return SUG},png300,ped,outros,calc,arts,addFile,get sheets(){return sheets},svgSheet,pdfDoc,S,orcamentoPDF,pixCode,pacote};
 }
 </script>
 </body>

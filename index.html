@@ -99,12 +99,18 @@ textarea{min-height:270px;font-size:14px;line-height:1.45;resize:vertical;margin
 <section class="c">
   <div class="busy" id="busy"></div>
   <div class="sheets" id="sheets"></div>
+  <div class="sheets" id="trsheets" style="margin-top:22px"></div>
 </section>
 <aside class="r">
   <h2>Pedido</h2>
   <label class="f" style="margin-top:10px">A montagem com corte será em<select id="mat"><option value="acucar">Folha de açúcar</option><option value="arroz">Papel de arroz</option></select></label>
   <div id="sug"></div>
   <table class="qt" id="qt"></table>
+  <h3 style="margin-top:14px">Transfer (suspiro ou chocolate)</h3>
+  <div id="trs"></div>
+  <label class="drop" style="margin-top:8px;padding:10px"><b style="font-size:15px">+ Adicionar artes de transfer</b><input type="file" id="trFile" accept="image/*" multiple hidden></label>
+  <label class="ck"><input type="checkbox" id="trFill"> Completar a última folha de transfer repetindo as artes</label>
+  <p class="hint">Transfer estampado (folha inteira): use "Estampas" abaixo e escolha o material Transfer.</p>
   <h3 style="margin-top:14px">Estampas (folha inteira, sem corte)</h3>
   <div id="ests"></div>
   <label class="drop" style="margin-top:8px;padding:10px"><b style="font-size:15px">+ Adicionar estampas</b><input type="file" id="estFile" accept="image/*" multiple hidden></label>
@@ -124,6 +130,8 @@ textarea{min-height:270px;font-size:14px;line-height:1.45;resize:vertical;margin
       <label class="f">Açúcar estampada (R$/folha)<input id="s_pAcS" inputmode="decimal"></label>
       <label class="f">Arroz com corte (R$/folha)<input id="s_pArC" inputmode="decimal"></label>
       <label class="f">Arroz estampado (R$/folha)<input id="s_pArS" inputmode="decimal"></label>
+      <label class="f">Transfer impresso (R$/folha)<input id="s_pTrI" inputmode="decimal"></label>
+      <label class="f">Transfer em branco (R$/folha)<input id="s_pTrB" inputmode="decimal"></label>
       <label class="f">Açúcar A5 com corte (R$)<input id="s_pAc5C" inputmode="decimal" placeholder="25,00"></label>
       <label class="f">Açúcar A6 com corte (R$)<input id="s_pAc6C" inputmode="decimal" placeholder="15,00"></label>
       <label class="f">Criação/ajuste de arte (R$)<input id="s_taxa" inputmode="decimal"></label>
@@ -155,6 +163,7 @@ textarea{min-height:270px;font-size:14px;line-height:1.45;resize:vertical;margin
       <label class="f">Margem do contorno (mm)<input id="s_off" inputmode="decimal"></label>
       <label class="f">Espaço entre peças (mm)<input id="s_gap" inputmode="decimal"></label>
       <label class="f">Sangria do redondo/quadrado (mm)<input id="s_sang" inputmode="decimal"></label>
+      <label class="f">Transfer: espaço mínimo (mm)<input id="s_trGap" inputmode="decimal"></label>
     </div>
     <label class="ck"><input type="checkbox" id="s_rot"> Girar peças 90° quando encaixar melhor</label>
     <label class="ck"><input type="checkbox" id="s_lin"> Linha de corte vermelha no arquivo</label>
@@ -177,19 +186,20 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearT
 
 /* ---------- configurações ---------- */
 const DEF={pw:210,ph:297,len:15,folga:2,il:11,it:14,ir:11,ib:14,off:1.5,gap:2,rot:true,lin:true,
-  pAcC:0,pAcS:35,pArC:20,pArS:15,pAc5C:25,pAc6C:15,sang:1,taxa:0,dmin:5,dpct:0,val:7,pixChave:'42856590000107',pixNome:'ESPATULLARE',pixCidade:'FLORIANOPOLIS'};
+  pAcC:0,pAcS:35,pArC:20,pArS:15,pAc5C:25,pAc6C:15,pTrI:30,pTrB:25,trGap:6,sang:1,taxa:0,dmin:5,dpct:0,val:7,pixChave:'42856590000107',pixNome:'ESPATULLARE',pixCidade:'FLORIANOPOLIS'};
 let S={...DEF};
 try{Object.assign(S,JSON.parse(localStorage.getItem('esp_orc')||'{}'))}catch(e){}
 if(S.preco&&!S.pAcC)S.pAcC=S.preco;
 if((S.pv||0)<2){S.pAcS=35;S.pArS=15;S.pArC=20}
-if((S.pv||0)<3){S.pAc5C=25;S.pAc6C=15;S.pv=3;try{localStorage.setItem('esp_orc',JSON.stringify(S))}catch(e){}}
+if((S.pv||0)<3){S.pAc5C=25;S.pAc6C=15}
+if((S.pv||0)<4){S.pTrI=30;S.pTrB=25;S.pv=4;try{localStorage.setItem('esp_orc',JSON.stringify(S))}catch(e){}}
 const saveS=()=>{try{localStorage.setItem('esp_orc',JSON.stringify(S))}catch(e){}};
 for(const k of Object.keys(DEF)){
   const el=$('#s_'+k);if(!el)continue;
   if(el.type==='checkbox')el.checked=!!S[k];else el.value=(k==='pAc5C'||k==='pAc6C')&&!S[k]?'':typeof S[k]==='number'?String(S[k]).replace('.',','):S[k];
   el.addEventListener(el.type==='checkbox'?'change':'input',()=>{
     S[k]=el.type==='checkbox'?el.checked:(typeof DEF[k]==='number'?num(el.value):el.value);
-    saveS();schedule(['pAcC','pAcS','pArC','pArS','pAc5C','pAc6C','taxa','dmin','dpct','val','pixChave','pixNome','pixCidade'].includes(k)?'quote':'layout');
+    saveS();schedule(['pAcC','pAcS','pArC','pArS','pAc5C','pAc6C','pTrI','pTrB','taxa','dmin','dpct','val','pixChave','pixNome','pixCidade'].includes(k)?'quote':'layout');
   });
 }
 $('#cli').addEventListener('input',()=>schedule('quote'));$('#frete').addEventListener('input',()=>schedule('quote'));
@@ -197,22 +207,108 @@ $('#cli').addEventListener('input',()=>schedule('quote'));$('#frete').addEventLi
 /* ---------- pedido ---------- */
 const KINDS=[{k:'acC',lab:'Folha de açúcar A4 com corte',p:'pAcC',mat:'acucar',fmt:'A4'},
   {k:'ac5',lab:'Folha de açúcar A5 com corte',p:'pAc5C',mat:'acucar',fmt:'A5',dv:2},{k:'ac6',lab:'Folha de açúcar A6 com corte',p:'pAc6C',mat:'acucar',fmt:'A6',dv:4},{k:'acS',em:'acucar',lab:'Folha de açúcar A4 estampada (sem corte)',p:'pAcS'},
-  {k:'arC',lab:'Papel de arroz A4 com corte',p:'pArC',mat:'arroz',fmt:'A4'},{k:'arS',em:'arroz',lab:'Papel de arroz A4 estampado (sem corte)',p:'pArS'}];
+  {k:'arC',lab:'Papel de arroz A4 com corte',p:'pArC',mat:'arroz',fmt:'A4'},{k:'arS',em:'arroz',lab:'Papel de arroz A4 estampado (sem corte)',p:'pArS'},
+  {k:'trI',tr:1,em:'transfer',lab:'Transfer A4 impresso',p:'pTrI'},{k:'trB',lab:'Transfer A4 em branco',p:'pTrB'}];
 const ests=[];let eid=0;// estampas de folha inteira (sem corte)
+/* ---------- transfer para suspiro ---------- */
+// padrão Espatullare (A4): tamanho do suspiro → colunas × linhas
+const TR_TAB={'2':[9,11],'2.5':[7,10],'3':[6,8],'3.5':[5,7],'4':[5,6],'4.5':[4,6],'5':[4,5],'6':[3,4]};
+const trs=[];let trSheets=[],tid=0;
+function trGrid(d){// d em mm
+  const k=String(+(d/10).toFixed(2)).replace(/\.0+$/,'');if(TR_TAB[k])return{cols:TR_TAB[k][0],rows:TR_TAB[k][1],tab:true};
+  const g=Math.max(0,S.trGap),W=210,H=297;return{cols:Math.max(1,Math.floor((W-g)/(d+g))),rows:Math.max(1,Math.floor((H-g)/(d+g))),tab:false}}
+// imagem que vai para a impressão: espelhada quando a arte tem escrita
+function mirImg(t){if(!t.mir)return t.img;if(t._m&&t._mv===t.img)return t._m;const c=document.createElement('canvas');c.width=t.img.width;c.height=t.img.height;
+  const x=c.getContext('2d');x.translate(c.width,0);x.scale(-1,1);x.drawImage(t.img,0,0);t._m=c;t._mv=t.img;return c}
+const trWH=t=>{const v=Math.max(0.3,num(t.val))*10,ar=t.img.width/t.img.height;return t.dim==='w'?{w:v,h:v/ar}:{w:v*ar,h:v}};
+function layoutTr(){trSheets=[];const W=210,H=297,fill=$('#trFill').checked;
+  for(const t of trs){t.extra=0;t.per=0}
+  // suspiro: grade da tabela padrão, separada por tamanho
+  const bySize=new Map();for(const t of trs){if(t.uso!=='susp')continue;const d=Math.max(5,num(t.size)*10);if(!bySize.has(d))bySize.set(d,[]);bySize.get(d).push(t)}
+  for(const [d,list] of [...bySize].sort((a,b)=>b[0]-a[0])){const {cols,rows,tab}=trGrid(d),per=cols*rows;
+    const gx=(W-cols*d)/(cols+1),gy=(H-rows*d)/(rows+1);// espaço igual entre as imagens e nas bordas
+    const cells=[];for(const t of list){t.per=per;for(let i=0;i<Math.max(0,Math.round(num(t.q)));i++)cells.push({t})}
+    if(!cells.length)continue;
+    if(fill){let i=0;while(cells.length%per){const t=list[i++%list.length];if(!(num(t.q)>0))continue;t.extra++;cells.push({t,ex:1})}}
+    for(let i=0;i<cells.length;i+=per){const sh={tr:true,uso:'susp',fmt:'A4',pw:W,ph:H,d,cols,rows,per,tab,cells:[]};
+      cells.slice(i,i+per).forEach((c,j)=>{const r=Math.floor(j/cols),cl=j%cols;sh.cells.push({...c,x:gx+cl*(d+gx),y:gy+r*(d+gy),w:d,h:d,fit:1})});trSheets.push(sh)}}
+  // chocolate: tamanho livre, encaixado como os stickers (sem marcas de registro, sem girar por causa da escrita)
+  const ch=trs.filter(t=>t.uso==='choc'&&num(t.q)>0);
+  if(ch.length){const m=5,g=S.gap,mk=()=>({tr:true,uso:'choc',fmt:'A4',pw:W,ph:H,free:[{x:m,y:m,w:W-2*m+g,h:H-2*m+g}],items:[],cells:[]});
+    const put=(sh,t,ex)=>{const {w,h}=trWH(t);PM='up';SC='tl';const p=tryPlace(sh,w+g,h+g,false);if(!p)return false;split(sh,{x:p.x,y:p.y,w:p.W,h:p.H});sh.cells.push({t,x:p.x,y:p.y,w,h,ex});return true};
+    const list=[];for(const t of ch){const {w,h}=trWH(t);if(w>W-2*m||h>H-2*m){t.big=1;continue}t.big=0;for(let i=0;i<Math.round(num(t.q));i++)list.push(t)}
+    list.sort((a,b)=>trWH(b).h-trWH(a).h||a.id-b.id);const res=[];
+    for(const t of list){if(!res.some(sh=>put(sh,t))){const sh=mk();res.push(sh);put(sh,t)}}
+    if(fill&&res.length){const last=res[res.length-1];let prog=true,n=0;while(prog&&n<2000){prog=false;for(const t of ch)if(!t.big&&put(last,t,1)){t.extra++;prog=true;n++}}}
+    trSheets.push(...res)}
+}
+function trDraw(x,sh,k,ver){// desenha a folha de transfer (k px/mm); ver=1: visual normal para o cliente (sem espelhar)
+  for(const c of sh.cells){const im=ver?c.t.img:mirImg(c.t);let w=c.w,h=c.h;
+    if(c.fit){const sc=Math.min(c.w/im.width,c.h/im.height);w=im.width*sc;h=im.height*sc}
+    x.drawImage(im,(c.x+(c.w-w)/2)*k,(c.y+(c.h-h)/2)*k,w*k,h*k)}}
+function trCanvas(sh,k,guide,ver){const c=document.createElement('canvas');c.width=Math.round(sh.pw*k);c.height=Math.round(sh.ph*k);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);trDraw(x,sh,k,ver);
+  if(guide){x.strokeStyle='rgba(226,53,122,.55)';x.lineWidth=0.25*k;x.setLineDash([1.2*k,0.8*k]);
+    for(const c2 of sh.cells){x.beginPath();if(sh.uso==='susp')x.arc((c2.x+c2.w/2)*k,(c2.y+c2.h/2)*k,c2.w/2*k,0,Math.PI*2);else x.rect(c2.x*k,c2.y*k,c2.w*k,c2.h*k);x.stroke()}}
+  return c}
+async function trPNG(sh){const c=trCanvas(sh,300/25.4,false);const u=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer());
+  const ph=new Uint8Array(21),dv=new DataView(ph.buffer);dv.setUint32(0,9);ph.set([112,72,89,115],4);dv.setUint32(8,11811);dv.setUint32(12,11811);ph[16]=1;
+  dv.setUint32(17,(crc32(ph.subarray(4,17))^0xFFFFFFFF)>>>0);const o=new Uint8Array(u.length+21);o.set(u.subarray(0,33));o.set(ph,33);o.set(u.subarray(33),54);return o}
+function trPDF(list){if(!window.jspdf){toast('Biblioteca de PDF ainda carregando — tente de novo.');return null}
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
+  list.forEach((sh,i)=>{if(i)doc.addPage('a4','p');for(const c of sh.cells){const im=mirImg(c.t);let w=c.w,h=c.h;if(c.fit){const sc=Math.min(c.w/im.width,c.h/im.height);w=im.width*sc;h=im.height*sc}
+    const key='tr'+c.t.id+(c.t.mir?'m':'');if(c.t._uk!==key){c.t._u=im.toDataURL('image/png');c.t._uk=key}
+    doc.addImage(c.t._u,'PNG',c.x+(c.w-w)/2,c.y+(c.h-h)/2,w,h,key,'FAST')}});return doc}
+const trSizes=['2','2.5','3','3.5','4','4.5','5','6'];
+function renderTrs(){
+  $('#trs').innerHTML=trs.length?trs.map((t,i)=>{const own=t.uso==='susp'&&!trSizes.includes(String(t.size));return`<div class="est"><img src="${t.th}" alt="" style="height:44px;object-fit:contain;background:#fff;${t.mir?'transform:scaleX(-1)':''}">
+    <div class="ef"><input data-t="${i}" data-f="nome" value="${esc(t.nome)}" aria-label="Nome da arte">
+    <div class="er"><select data-t="${i}" data-f="uso" aria-label="Uso do transfer"><option value="susp" ${t.uso==='susp'?'selected':''}>Suspiro</option><option value="choc" ${t.uso==='choc'?'selected':''}>Chocolate</option></select>
+    <input data-t="${i}" data-f="q" inputmode="numeric" value="${t.q||''}" placeholder="Qtd" aria-label="Quantidade de unidades"><button data-trm="${i}" aria-label="Remover arte">×</button></div>
+    ${t.uso==='susp'?`<select data-t="${i}" data-f="size" aria-label="Tamanho do suspiro">${trSizes.map(z=>`<option value="${z}" ${String(t.size)===z?'selected':''}>${z.replace('.',',')} cm (${TR_TAB[z][0]*TR_TAB[z][1]} por folha)</option>`).join('')}<option value="outro" ${own?'selected':''}>Outro tamanho</option></select>
+    ${own?`<label class="f">Tamanho (cm)<input data-t="${i}" data-f="sizeC" inputmode="decimal" value="${String(t.size).replace('.',',')}"></label>`:''}`
+    :`<div class="er" style="grid-template-columns:minmax(0,1fr) 80px"><select data-t="${i}" data-f="dim" aria-label="Medida"><option value="h" ${t.dim==='h'?'selected':''}>Altura</option><option value="w" ${t.dim==='w'?'selected':''}>Largura</option></select>
+    <input data-t="${i}" data-f="val" inputmode="decimal" value="${String(t.val).replace('.',',')}" aria-label="Medida em cm" placeholder="cm"></div>
+    <small style="color:var(--mut)">${(()=>{const {w,h}=trWH(t);return`${f1(w/10)} × ${f1(h/10)} cm`+(t.big?' — não cabe na A4':'')})()}</small>`}
+    <label class="ck" style="margin-top:2px"><input type="checkbox" data-t="${i}" data-f="mir" ${t.mir?'checked':''}> Tem escrita (espelhar na impressão)</label></div></div>`}).join('')
+    :'<p class="hint">Suspiro: escolha o tamanho, as folhas seguem a tabela padrão com espaço entre as imagens. Chocolate: informe altura ou largura, encaixa como os stickers.</p>';
+  $('#trs').querySelectorAll('[data-t]').forEach(el=>el[el.tagName==='SELECT'||el.type==='checkbox'?'onchange':'oninput']=()=>{const t=trs[+el.dataset.t],f=el.dataset.f;
+    if(f==='size'){t.size=el.value==='outro'?(trSizes.includes(String(t.size))?'7':t.size):el.value;renderTrs()}
+    else if(f==='sizeC')t.size=String(Math.max(0.5,num(el.value)));
+    else if(f==='mir'){t.mir=el.checked;renderTrs()}
+    else if(f==='uso'||f==='dim'){t[f]=el.value;renderTrs()}
+    else{t[f]=f==='q'?Math.max(0,Math.round(num(el.value))):el.value;if(f==='val'){const sm=el.closest('.ef').querySelector('small');if(sm){const {w,h}=trWH(t);sm.textContent=`${f1(w/10)} × ${f1(h/10)} cm`}}}
+    schedule('layout')});
+  $('#trs').querySelectorAll('[data-trm]').forEach(b=>b.onclick=()=>{trs.splice(+b.dataset.trm,1);renderTrs();schedule('layout')});
+}
+async function addTr(file){let bmp;try{bmp=await createImageBitmap(file)}catch(e){toast('Não consegui abrir '+file.name);return}
+  const sc=Math.min(1,1000/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);const t=document.createElement('canvas'),ts=88/Math.max(c.width,c.height);t.width=Math.max(1,c.width*ts);t.height=Math.max(1,c.height*ts);
+  t.getContext('2d').drawImage(c,0,0,t.width,t.height);trs.push({id:++tid,nome:file.name.replace(/\.[^.]+$/,''),uso:'susp',size:'4',dim:'h',val:4,mir:false,q:30,img:c,th:t.toDataURL('image/png')})}
+$('#trFile').onchange=async ev=>{for(const f of ev.target.files)await addTr(f);ev.target.value='';renderTrs();schedule('layout')};
+$('#trFill').onchange=()=>schedule('layout');
+function renderTrSheets(){const box=$('#trsheets');
+  box.innerHTML=trSheets.map((sh,i)=>`<div class="sheet"><div class="bar"><div><h3>Transfer ${i+1} de ${trSheets.length} · A4 · ${sh.uso==='susp'?`suspiro ${f1(sh.d/10)} cm`:'chocolate'}</h3><span>${sh.uso==='susp'?`${sh.cells.length} de ${sh.per} · ${sh.cols}×${sh.rows}${sh.tab?' (tabela padrão)':''}`:`${sh.cells.length} imagem(ns)`}${sh.cells.some(c=>c.t.mir)?' · escrita espelhada':''}</span></div>
+    <div><button class="p" data-tpng="${i}">PNG p/ imprimir</button><button data-tpdf="${i}">PDF</button></div></div><div data-tprev="${i}"></div></div>`).join('');
+  box.querySelectorAll('[data-tprev]').forEach(d=>{const c=trCanvas(trSheets[+d.dataset.tprev],3,true);c.style.cssText='width:100%;display:block;box-shadow:0 10px 26px rgba(0,0,0,.28)';d.append(c)});
+  box.querySelectorAll('[data-tpng]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.tpng;b.disabled=true;try{save(`${base()}-transfer${i+1}.png`,new Blob([await trPNG(trSheets[i])],{type:'image/png'}))}catch(e){toast('Erro: '+e.message)}b.disabled=false});
+  box.querySelectorAll('[data-tpdf]').forEach(b=>b.onclick=()=>{const i=+b.dataset.tpdf,d=trPDF([trSheets[i]]);if(d)save(`${base()}-transfer${i+1}.pdf`,d.output('blob'))});
+}
 const nEst=m=>ests.filter(e=>e.mat===m).reduce((t,e)=>t+(e.q||0),0);
-const ped={acC:0,ac5:0,ac6:0,acS:0,arC:0,arS:0,ult:'A4'},outros=[];
+const ped={acC:0,ac5:0,ac6:0,acS:0,arC:0,arS:0,trI:0,trB:0,ult:'auto'},outros=[];
 const priceOf=K=>S[K.p]||(K.dv?(S.pAcC||0)/K.dv:0);
 const nFmt=f=>sheets.filter(s=>s.fmt===f).length;
 const matNome=()=>$('#mat').value==='arroz'?'papel de arroz':'folha de açúcar';
 function renderPedido(){const m=$('#mat').value;
   let sg='';
-  if(m==='acucar'&&(SUG.A5||SUG.A6)){const last=sheets[sheets.length-1],nP=last?last.items.filter(i=>!i.ex).length:0,best=SUG.A6?'A6':'A5';
-    const eco=priceOf(KINDS[0])-priceOf(KINDS.find(K=>K.fmt===best));
-    sg=`<div class="sug"><b>Sugestão:</b> ${nP===1?'a única peça da última folha cabe':`as ${nP} peças da última folha cabem`} numa <b>${best}</b>${SUG.A6&&SUG.A5?' (ou A5)':''}${eco>0?` — economia de ${brl(eco)}`:''}.
-      <label class="f" style="margin-top:6px">Última folha em<select id="ult">${['A4','A5','A6'].map(f=>`<option value="${f}" ${ped.ult===f?'selected':''} ${f!=='A4'&&!SUG[f]?'disabled':''}>${f}${f!=='A4'&&!SUG[f]?' (não cabe)':''}</option>`).join('')}</select></label></div>`}
-  else if(m==='acucar'&&ped.ult!=='A4'&&sheets.length)sg=`<div class="sug">As peças não cabem mais em ${ped.ult}; a última folha voltou para A4.</div>`;
+  if(m==='acucar'&&sheets.length){const last=sheets[sheets.length-1],nP=last.items.filter(i=>!i.ex).length,cheias=sheets.length-1;
+    const um=nP===1,msg=ped.ult==='auto'?`${cheias?`${cheias} A4 ${cheias===1?'cheia':'cheias'} + `:''}${um?'a peça':`as ${nP} peças`}${cheias?(um?' que sobra':' que sobram'):''} em <b>${last.fmt}</b> — ${last.fmt==='A4'?(um?'não cabe':'não cabem')+' em A6 nem em A5':'o menor formato em que '+(um?'cabe':'cabem')}.`
+      :ped.ult!=='A4'&&!SUG[ped.ult]?`As peças não cabem em ${ped.ult}; a última folha ficou em A4.`:`Última folha fixada em <b>${last.fmt}</b>.`;
+    sg=`<div class="sug"><b>Formato:</b> ${msg}
+      <label class="f" style="margin-top:6px">Última folha<select id="ult"><option value="auto" ${ped.ult==='auto'?'selected':''}>Automático (A6 → A5 → A4)</option>${['A6','A5','A4'].map(f=>`<option value="${f}" ${ped.ult===f?'selected':''} ${f!=='A4'&&!SUG[f]?'disabled':''}>Sempre ${f}${f!=='A4'&&!SUG[f]?' (não cabe)':''}</option>`).join('')}</select></label></div>`}
   $('#sug').innerHTML=sg;const u=$('#ult');if(u)u.onchange=()=>{ped.ult=u.value;schedule('layout')};
   $('#qt').innerHTML=KINDS.map(K=>K.mat===m?`<tr><td>${esc(K.lab)}<br><small style="color:var(--mut)">montagem acima${ped[K.k]?' + extras':''}</small></td><td><span class="auto" data-auto="${K.k}">${nFmt(K.fmt)}</span>+<input data-q="${K.k}" inputmode="numeric" aria-label="Folhas extras" value="${ped[K.k]||''}" placeholder="0" style="width:52px"></td></tr>`
+    :K.tr&&(trSheets.length||nEst('transfer'))?`<tr><td>${esc(K.lab)}<br><small style="color:var(--mut)">transfer montado + estampas${ped[K.k]?' + extras':''}</small></td><td><span class="auto" data-auto-t>${trSheets.length+nEst('transfer')}</span>+<input data-q="${K.k}" inputmode="numeric" aria-label="Folhas extras" value="${ped[K.k]||''}" placeholder="0" style="width:52px"></td></tr>`
     :K.em&&nEst(K.em)?`<tr><td>${esc(K.lab)}<br><small style="color:var(--mut)">estampas abaixo${ped[K.k]?' + extras':''}</small></td><td><span class="auto" data-auto-e="${K.em}">${nEst(K.em)}</span>+<input data-q="${K.k}" inputmode="numeric" aria-label="Folhas extras" value="${ped[K.k]||''}" placeholder="0" style="width:52px"></td></tr>`
     :`<tr><td>${esc(K.lab)}</td><td><input data-q="${K.k}" inputmode="numeric" aria-label="${esc(K.lab)}" value="${ped[K.k]||''}" placeholder="0"></td></tr>`).join('');
   renderEsts();
@@ -227,14 +323,20 @@ $('#mat').onchange=()=>{renderPedido();schedule('layout')};
 function renderEsts(){
   $('#ests').innerHTML=ests.length?ests.map((e,i)=>`<div class="est"><img src="${e.th}" alt="">
     <div class="ef"><input data-e="${i}" data-f="nome" value="${esc(e.nome)}" aria-label="Nome da estampa">
-    <div class="er"><select data-e="${i}" data-f="mat" aria-label="Material"><option value="acucar" ${e.mat==='acucar'?'selected':''}>Açúcar</option><option value="arroz" ${e.mat==='arroz'?'selected':''}>Arroz</option></select>
-    <input data-e="${i}" data-f="q" inputmode="numeric" value="${e.q||''}" placeholder="Qtd" aria-label="Quantidade de folhas"><button data-erm="${i}" aria-label="Remover estampa">×</button></div></div></div>`).join('')
+    <div class="er"><select data-e="${i}" data-f="mat" aria-label="Material"><option value="acucar" ${e.mat==='acucar'?'selected':''}>Açúcar</option><option value="arroz" ${e.mat==='arroz'?'selected':''}>Arroz</option><option value="transfer" ${e.mat==='transfer'?'selected':''}>Transfer</option></select>
+    <input data-e="${i}" data-f="q" inputmode="numeric" value="${e.q||''}" placeholder="Qtd" aria-label="Quantidade de folhas"><button data-erm="${i}" aria-label="Remover estampa">×</button></div>
+    ${e.mat==='transfer'?`<label class="ck" style="margin-top:2px"><input type="checkbox" data-emir="${i}" ${e.mir?'checked':''}> Tem escrita (espelhar)</label><button data-edl="${i}" style="min-height:36px">Baixar para imprimir${e.mir?' (espelhada)':''}</button>`:''}</div></div>`).join('')
     :'<p class="hint">Suba a arte de cada estampa (folha A4 inteira) e informe quantas folhas de cada.</p>';
   $('#ests').querySelectorAll('[data-e]').forEach(el=>el[el.tagName==='SELECT'?'onchange':'oninput']=()=>{const e=ests[+el.dataset.e],f=el.dataset.f;
     e[f]=f==='q'?Math.max(0,Math.round(num(el.value))):el.value;if(f==='mat'){renderPedido()}else{syncEstRows()}schedule('quote')});
+  $('#ests').querySelectorAll('[data-emir]').forEach(c=>c.onchange=()=>{ests[+c.dataset.emir].mir=c.checked;renderEsts()});
+  $('#ests').querySelectorAll('[data-edl]').forEach(b=>b.onclick=async()=>{const e=ests[+b.dataset.edl],im=new Image();im.src=e.full||e.img;await im.decode();
+    const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');if(e.mir){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(im,0,0);
+    c.toBlob(bl=>save(`${base()}-${e.nome.replace(/[^\w-]+/g,'-')}${e.mir?'-espelhada':''}.png`,bl),'image/png')});
   $('#ests').querySelectorAll('[data-erm]').forEach(b=>b.onclick=()=>{ests.splice(+b.dataset.erm,1);renderPedido();schedule('quote')});
 }
-function syncEstRows(){const need=KINDS.some(K=>K.em&&!!nEst(K.em)!==!!document.querySelector(`[data-auto-e="${K.em}"]`));
+function syncEstRows(){const tt=document.querySelector('[data-auto-t]');if(tt)tt.textContent=trSheets.length+nEst('transfer');
+  const need=KINDS.some(K=>K.em&&!K.tr&&!!nEst(K.em)!==!!document.querySelector(`[data-auto-e="${K.em}"]`))||(!!(trSheets.length||nEst('transfer'))!==!!tt);
   if(need)renderPedido();else document.querySelectorAll('[data-auto-e]').forEach(x=>x.textContent=nEst(x.dataset.autoE))}
 async function addEst(file){let bmp;try{bmp=await createImageBitmap(file)}catch(e){toast('Não consegui abrir '+file.name);return}
   // deixa em pé (retrato) e no tamanho A4 cobrindo a folha inteira
@@ -242,7 +344,9 @@ async function addEst(file){let bmp;try{bmp=await createImageBitmap(file)}catch(
   const c=document.createElement('canvas');c.width=PW;c.height=PH;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,PW,PH);
   const sc=Math.max(PW/iw,PH/ih);x.translate(PW/2,PH/2);if(land)x.rotate(Math.PI/2);x.drawImage(bmp,-bmp.width*sc/2,-bmp.height*sc/2,bmp.width*sc,bmp.height*sc);
   const t=document.createElement('canvas');t.width=124;t.height=175;t.getContext('2d').drawImage(c,0,0,124,175);
-  ests.push({id:++eid,nome:file.name.replace(/\.[^.]+$/,''),mat:'acucar',q:1,img:c.toDataURL('image/jpeg',0.82),th:t.toDataURL('image/jpeg',0.8)});
+    const F=document.createElement('canvas');F.width=2480;F.height=3508;const fx=F.getContext('2d');fx.fillStyle='#fff';fx.fillRect(0,0,2480,3508);
+  const s2=Math.max(2480/iw,3508/ih);fx.translate(1240,1754);if(land)fx.rotate(Math.PI/2);fx.drawImage(bmp,-bmp.width*s2/2,-bmp.height*s2/2,bmp.width*s2,bmp.height*s2);
+  ests.push({id:++eid,nome:file.name.replace(/\.[^.]+$/,''),mat:'acucar',mir:false,q:1,img:c.toDataURL('image/jpeg',0.82),full:F.toDataURL('image/jpeg',0.92),th:t.toDataURL('image/jpeg',0.8)});
 }
 $('#estFile').onchange=async ev=>{for(const f of ev.target.files)await addEst(f);ev.target.value='';renderPedido();schedule('quote')};
 $('#addOutro').onclick=()=>{outros.push({d:'',q:1,v:0});renderPedido();const ins=$('#outros').querySelectorAll('input[data-f="d"]');ins[ins.length-1]?.focus()};
@@ -262,7 +366,7 @@ async function addFile(file){
   const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,c.width,c.height);
   const base=x.getImageData(0,0,c.width,c.height);
   const a={id:++uid,name:file.name.replace(/\.[^.]+$/,''),base,bg:borderAlpha(base.data,c.width,c.height)?'keep':'auto',
-    tol:38,dim:'h',val:5,qty:10,cut:'contour',fill:false,csize:5,cob:'fit',ver:0};
+    tol:38,dim:'h',val:5,qty:10,cut:'contour',fill:false,only:false,csize:5,cob:'fit',ver:0};
   processBg(a);arts.push(a);renderArts();schedule('layout');
 }
 
@@ -411,17 +515,18 @@ function tryPlace(sh,w,h,rot){const e=1e-6;
   const ord=PM==='rot'?[1,0]:[0,1];return scan(ord[0])||scan(ord[1])}
 function place(sh,art,g,rot,ex){const p=tryPlace(sh,g.bw+S.gap,g.bh+S.gap,rot);if(!p)return false;
   sh.items.push({art,x:p.x,y:p.y,r:p.r,ex:!!ex});split(sh,{x:p.x,y:p.y,w:p.W,h:p.H});return true}
+let POOL=[],QTY=null;
 function layoutWith(mode,sc,ord){PM=mode;SC=sc;
   const res=[],list=[],cnt=new Map();
-  for(const a of arts){cnt.set(a,{placed:0,extra:0,big:false});if(!a.cutC)continue;const g=geom(a);
+  for(const a of POOL){cnt.set(a,{placed:0,extra:0,big:false});if(!a.cutC)continue;const g=geom(a);
     PM='up';SC='tl';const test=newSheet();const fits=tryPlace(test,g.bw+S.gap,g.bh+S.gap,S.rot);PM=mode;SC=sc;
     if(!fits){cnt.get(a).big=true;continue}
-    const q=Math.min(3000,Math.max(0,Math.round(num(a.qty))));for(let i=0;i<q;i++)list.push(a)}
+    const q=Math.min(3000,Math.max(0,Math.round(QTY&&QTY.has(a)?QTY.get(a):num(a.qty))));for(let i=0;i<q;i++)list.push(a)}
   const key=a=>ord==='h'?Math.max(a.geo.bw,a.geo.bh):a.geo.bw*a.geo.bh;
   list.sort((p,q)=>key(q)-key(p)||p.id-q.id);
   for(const a of list){let ok=false;for(const sh of res)if(place(sh,a,a.geo,S.rot)){ok=true;break}
     if(!ok){const sh=newSheet();res.push(sh);place(sh,a,a.geo,S.rot)}cnt.get(a).placed++}
-  const fills=arts.filter(a=>a.fill&&a.cutC&&!cnt.get(a).big);
+  const fills=POOL.filter(a=>a.fill&&a.cutC&&!cnt.get(a).big);
   if(fills.length){if(!res.length)res.push(newSheet());let prog=true,guard=0;
     while(prog&&guard<3000){prog=false;for(const a of fills)for(const sh of res)if(place(sh,a,a.geo,S.rot,1)){cnt.get(a).extra++;prog=true;guard++;break}}}
   const tot=res.reduce((s,x)=>s+x.items.length,0),rots=res.reduce((s,x)=>s+x.items.filter(i=>i.r).length,0);
@@ -429,16 +534,71 @@ function layoutWith(mode,sc,ord){PM=mode;SC=sc;
   const last=res[res.length-1],la=last?last.items.reduce((t,i)=>t+i.art.geo.bw*i.art.geo.bh,0):0;// última folha mais vazia = mais chance de A5/A6
   return{res,cnt,score:[res.length,-tot,la,rots]}}
 const cmp=(a,b)=>{for(let i=0;i<a.length;i++){const d=a[i]-b[i];if(Math.abs(d)>1e-6)return d}return 0};
+/* ---------- encaixe intercalado (mesma arte): usa o formato real do recorte ---------- */
+function profile(a,rot){// contorno da peça dilatado em meio espaço; perfil esquerda/direita por linha (px)
+  const g=a.geo,k=4,bw=rot?g.bh:g.bw,bh=rot?g.bw:g.bh,hp=Math.max(0,S.gap)/2,pad=Math.ceil(hp*k)+2;
+  const key=[g.key,rot,S.gap].join('|');a._prof=a._prof||{};if(a._prof[key])return a._prof[key];
+  const c=document.createElement('canvas');c.width=Math.ceil(bw*k)+2*pad;c.height=Math.ceil(bh*k)+2*pad;const x=c.getContext('2d');
+  let loops=g.loops.length?g.loops:[[[0,0],[g.bw,0],[g.bw,g.bh],[0,g.bh]]];
+  if(rot)loops=loops.map(l=>l.map(([u,v])=>[g.bh-v,u]));
+  x.beginPath();for(const l of loops){l.forEach(([u,v],i)=>i?x.lineTo(pad+u*k,pad+v*k):x.moveTo(pad+u*k,pad+v*k));x.closePath()}
+  x.fillStyle='#000';x.fill();if(hp>0){x.lineWidth=2*hp*k;x.lineJoin='round';x.strokeStyle='#000';x.stroke()}
+  const d=x.getImageData(0,0,c.width,c.height).data,H=c.height,W=c.width,L=new Int32Array(H).fill(-1),R=new Int32Array(H).fill(-1);
+  for(let y=0;y<H;y++){for(let i=0;i<W;i++)if(d[(y*W+i)*4+3]>60){L[y]=i;break}if(L[y]>=0)for(let i=W-1;i>=0;i--)if(d[(y*W+i)*4+3]>60){R[y]=i;break}}
+  const pf={k,L,R,H,bw,bh,pad};a._prof[key]=pf;return pf}
+function clash(pf,dy,ox){// a peça deslocada (ox,dy) encosta na original?
+  const {L,R,H}=pf;for(let y=Math.max(0,dy);y<H;y++){const yb=y-dy;if(L[y]<0||L[yb]<0)continue;if(L[yb]+ox<=R[y]&&R[yb]+ox>=L[y])return true}return false}
+function patterns(a){// variações de grade: em pé/deitada × alinhada/intercalada
+  const out=[];for(const rot of S.rot?[0,1]:[0]){const pf=profile(a,rot);let px=0;
+    for(let y=0;y<pf.H;y++)if(pf.L[y]>=0)px=Math.max(px,pf.R[y]-pf.L[y]+1);
+    const dyFor=ox=>{for(let dy=1;dy<=pf.H;dy++)if(![-1,0,1].some(j=>clash(pf,dy,ox+j*px)))return dy;return pf.H};
+    const dy0=dyFor(0);out.push({rot,px:px/pf.k,dy:dy0/pf.k,ox:0,pf});
+    const ox=Math.round(px/2),dyS=Math.max(dyFor(ox),Math.ceil(dy0/2));out.push({rot,px:px/pf.k,dy:dyS/pf.k,ox:ox/pf.k,pf})}
+  return out}
+function patFill(a,fmt){// melhor grade da arte sozinha na folha → lista de posições
+  const [pw,ph]=FMT()[fmt],A=area0(pw,ph),g=a.geo,e=1e-6;let best=[];
+  for(const P of patterns(a)){const bw=P.rot?g.bh:g.bw,bh=P.rot?g.bw:g.bh;
+    for(const sx of [0,.25,.5,.75])for(const sy of [0,.5])for(const ph0 of P.ox?[0,1]:[0]){const pos=[];
+      for(let i=0;;i++){const y=A.y0+(sy*P.dy)+i*P.dy;if(y+bh>A.y1+e)break;const off=((i+ph0)%2)*P.ox+sx*P.px;
+        for(let x=A.x0+off-P.px*Math.ceil(off/P.px);x+bw<=A.x1+e;x+=P.px){if(x<A.x0-e)continue;const r={x,y,w:bw,h:bh};
+          if(A.obs.some(o=>hit(r,o)))continue;pos.push({x,y,r:P.rot})}}
+      if(pos.length>best.length)best=pos}}
+  return best.sort((p,q)=>p.y-q.y||p.x-q.x)}
 function layout(){
-  const modes=S.rot?['up','rot','mix']:['up'];let best=null;
-  for(const m of modes)for(const sc of ['tl','ss','bl'])for(const o of ['a','h']){const r=layoutWith(m,sc,o);
-    if(!best||cmp(r.score,best.score)<0)best=r}
-  PM='up';SC='tl';sheets=best.res;for(const a of arts){const c=best.cnt.get(a)||{placed:0,extra:0,big:false};a.big=c.big}
-  // sugestão de A5/A6 para a última folha (só folha de açúcar)
-  SUG={A5:null,A6:null};
-  if($('#mat').value==='acucar'&&sheets.length){const last=sheets[sheets.length-1],req=last.items.filter(i=>!i.ex).map(i=>i.art);
-    for(const f of ['A6','A5'])SUG[f]=packOne(req,f);
-    if(ped.ult!=='A4'&&SUG[ped.ult])sheets[sheets.length-1]=SUG[ped.ult]}
+  const active=arts.filter(a=>a.cutC&&Math.round(num(a.qty))>0);for(const a of arts)if(a.cutC)geom(a);
+  // sozinha na folha: marcada pela cliente, ou quando o pedido só tem uma arte
+  const solo=active.filter(a=>a.only||active.length===1);POOL=arts.filter(a=>a.cutC&&!solo.includes(a));
+  const acu=$('#mat').value==='acucar',patSheets=[];SUG={A5:null,A6:null};let lastPat=null;
+  for(const a of solo){a.big=false;const pos=patFill(a,'A4');a.cap=pos.length;if(!pos.length){a.big=true;continue}
+    let q=Math.min(5000,Math.round(num(a.qty)));const mk=(fmt,P,n)=>{const sh=newSheet(fmt);sh.free=[];P.forEach((p,i)=>{if(i<n||a.fill)sh.items.push({art:a,x:p.x,y:p.y,r:p.r,ex:i>=n})});return sh};
+    while(q>=pos.length){patSheets.push(mk('A4',pos,pos.length));q-=pos.length}
+    if(q>0){const opts={A4:mk('A4',pos,q)};
+      if(acu)for(const f of ['A6','A5']){const P=patFill(a,f);if(P.length>=q)opts[f]=mk(f,P,q)}
+      lastPat={opts};patSheets.push(opts[acu&&ped.ult==='auto'?(opts.A6?'A6':opts.A5?'A5':'A4'):(opts[ped.ult]?ped.ult:'A4')])}
+    else lastPat=null}
+  let mixed=[];
+  if(POOL.some(a=>Math.round(num(a.qty))>0||a.fill)){
+    const run=()=>{const modes=S.rot?['up','rot','mix']:['up'];let best=null;
+      for(const m of modes)for(const sc of ['tl','ss','bl'])for(const o of ['a','h']){const r=layoutWith(m,sc,o);if(!best||cmp(r.score,best.score)<0)best=r}
+      PM='up';SC='tl';return best};
+    // A: tudo misturado
+    QTY=null;const A=run();
+    // B: folhas cheias de cada arte no encaixe intercalado + o que sobra misturado
+    const full=[];QTY=new Map();
+    for(const a of POOL){const q=Math.round(num(a.qty)),pos=q>0?patFill(a,'A4'):[];a.cap=pos.length;
+      const n=pos.length?Math.floor(q/pos.length):0;QTY.set(a,q-n*(pos.length||0));
+      for(let i=0;i<n;i++){const sh=newSheet('A4');sh.free=[];pos.forEach(p=>sh.items.push({art:a,x:p.x,y:p.y,r:p.r,ex:false}));full.push(sh)}}
+    const rest=POOL.some(a=>QTY.get(a)>0||a.fill)?run():{res:[],cnt:new Map()};QTY=null;
+    const useB=full.length&&full.length+rest.res.length<=A.res.length;
+    const best=useB?rest:A;mixed=useB?[...full,...rest.res]:A.res;
+    for(const a of POOL){const c=best.cnt.get(a)||A.cnt.get(a)||{big:false};a.big=c.big}
+    // A6 → A5 → A4 para a última folha (só folha de açúcar)
+    if(acu&&mixed.length){const last=mixed[mixed.length-1],req=last.items.filter(i=>!i.ex).map(i=>i.art);
+      for(const f of ['A6','A5'])SUG[f]=packOne(req,f);
+      const pick=ped.ult==='auto'?(SUG.A6?'A6':SUG.A5?'A5':null):(ped.ult!=='A4'&&SUG[ped.ult]?ped.ult:null);
+      if(pick)mixed[mixed.length-1]=SUG[pick]}}
+  else if(lastPat){SUG={A5:lastPat.opts.A5||null,A6:lastPat.opts.A6||null}}
+  sheets=[...patSheets,...mixed];
   for(const a of arts){a.placed=0;a.extra=0}
   for(const sh of sheets)for(const it of sh.items)it.ex?it.art.extra++:it.art.placed++;
 }
@@ -448,7 +608,7 @@ function packOne(req,fmt){// tenta pôr todas as peças numa folha só do format
   for(const m of modes)for(const sc of ['tl','ss','bl']){PM=m;SC=sc;const sh=newSheet(fmt);
     const list=[...req].sort((p,q)=>q.geo.bw*q.geo.bh-p.geo.bw*p.geo.bh||p.id-q.id);
     if(list.every(a=>place(sh,a,a.geo,S.rot))){
-      const fills=arts.filter(a=>a.fill&&a.cutC&&!a.big);let prog=fills.length>0,g=0;
+      const fills=POOL.filter(a=>a.fill&&a.cutC&&!a.big);let prog=fills.length>0,g=0;
       while(prog&&g<3000){prog=false;for(const a of fills)if(place(sh,a,a.geo,S.rot,1)){prog=true;g++}}
       PM='up';SC='tl';return sh}}
   PM='up';SC='tl';return null}
@@ -575,7 +735,7 @@ function pixCode(valor){
   p+=tlv('58','BR')+tlv('59',clean(S.pixNome,25)||'ESPATULLARE')+tlv('60',clean(S.pixCidade,15)||'BRASIL')+tlv('62',tlv('05','***'))+'6304';
   return p+crc16(p)}
 function calc(){const n=sheets.length,m=$('#mat').value,lines=[];let folhas=0,sub=0;
-  for(const K of KINDS){const q=(K.mat===m?nFmt(K.fmt):0)+(K.em?nEst(K.em):0)+(ped[K.k]||0);if(!q)continue;const u=priceOf(K);lines.push({d:K.lab,q,u,t:q*u});folhas+=q;sub+=q*u}
+  for(const K of KINDS){const q=(K.mat===m?nFmt(K.fmt):0)+(K.em?nEst(K.em):0)+(K.tr?trSheets.length:0)+(ped[K.k]||0);if(!q)continue;const u=priceOf(K);lines.push({d:K.lab,q,u,t:q*u});folhas+=q;sub+=q*u}
   const desc=(S.dpct>0&&folhas>=S.dmin)?sub*S.dpct/100:0;
   const out=outros.filter(o=>(o.d||'').trim()&&o.q>0).map(o=>({d:o.d.trim(),q:o.q,u:o.v||0,t:o.q*(o.v||0)}));
   const sOut=out.reduce((s,o)=>s+o.t,0),taxa=S.taxa,frete=Math.max(0,num($('#frete').value));
@@ -648,13 +808,19 @@ function orcamentoPDF(){
     for(const e of eq){if(yy+gh+16>H-10){marca(doc,W,H);doc.addPage('a4','p');yy=20}
       const xx=M+col*(gw+8);doc.setDrawColor(234,223,232);doc.rect(xx,yy,gw,gh);doc.addImage(e.th,'JPEG',xx,yy,gw,gh,'t'+e.id,'FAST');
       doc.setFillColor(...pink);doc.roundedRect(xx+gw-16,yy+2,14,8,2,2,'F');tx(`${e.q}×`,xx+gw-9,yy+7.6,{b:1,s:11,c:[255,255,255],r:0});
-      doc.setFontSize(9);tx(fit(e.nome,gw),xx,yy+gh+5,{b:1,s:9});tx(e.mat==='arroz'?'papel de arroz':'folha de açúcar',xx,yy+gh+9.5,{s:8,c:mut});
+      doc.setFontSize(9);tx(fit(e.nome,gw),xx,yy+gh+5,{b:1,s:9});tx(({arroz:'papel de arroz',transfer:'transfer'}[e.mat]||'folha de açúcar'),xx,yy+gh+9.5,{s:8,c:mut});
       if(++col===cols){col=0;yy+=gh+16}}
     marca(doc,W,H);
     // cada estampa na folha inteira
     for(const e of eq){doc.addPage('a4','p');doc.addImage(e.img,'JPEG',0,0,W,H,'e'+e.id,'FAST');marca(doc,W,H);
       doc.setFillColor(255,255,255);doc.roundedRect(M-4,8,W-2*M+8,16,3,3,'F');
-      tx(fit(e.nome,110),M,18,{b:1,s:13});tx(`${e.q} folha(s) · ${e.mat==='arroz'?'papel de arroz':'folha de açúcar'} A4`,R,18,{b:1,s:12,c:pink,r:1})}}
+      tx(fit(e.nome,110),M,18,{b:1,s:13});tx(`${e.q} folha(s) · ${({arroz:'papel de arroz',transfer:'transfer'}[e.mat]||'folha de açúcar')} A4`,R,18,{b:1,s:12,c:pink,r:1})}}
+  trSheets.forEach((sh,i)=>{doc.addPage('a4','p');doc.addImage(LOGO,'PNG',M,5,15*LOGO_AR,15,'logo','FAST');
+    tx(`Transfer ${i+1} de ${trSheets.length} · ${sh.uso==='susp'?`suspiro ${f1(sh.d/10)} cm`:'chocolate'}`,R,13,{b:1,s:13,r:1});
+    const cont=new Map();for(const c2 of sh.cells)cont.set(c2.t.nome,(cont.get(c2.t.nome)||0)+1);
+    tx(fit([...cont].map(([n,q])=>`${n}: ${q}`).join(' · '),120),R,19,{s:9,c:mut,r:1});
+    const sc=Math.min((H-40)/297,(W-2*M)/210),bh=297*sc,bw=210*sc,bx=(W-bw)/2;
+    doc.setDrawColor(234,223,232);doc.rect(bx,24,bw,bh);doc.addImage(trCanvas(sh,5,true,1).toDataURL('image/jpeg',0.85),'JPEG',bx,24,bw,bh);marca(doc,W,H)});
   if(!sheets.length)return doc;
   sheets.forEach((sh,i)=>{doc.addPage('a4','p');doc.addImage(LOGO,'PNG',M,5,15*LOGO_AR,15,'logo','FAST');
     tx(`Prévia da folha ${i+1} de ${c.n} · ${sh.fmt}`,R,13,{b:1,s:13,r:1});
@@ -683,7 +849,7 @@ function renderArts(){
       <label class="f">Tolerância<input type="range" min="5" max="120" data-k="tol"></label>
     </div>
     <div class="grid2"><label class="f">Recorte<select data-k="cut"><option value="contour">Contorno da arte</option><option value="circle">Redondo</option><option value="square">Quadrado</option><option value="rect">Retângulo na arte</option><option value="none">Sem corte</option></select></label>
-    <label class="ck" style="align-self:end"><input type="checkbox" data-k="fill"> Completar sobras</label></div>
+    <div style="align-self:end"><label class="ck"><input type="checkbox" data-k="fill"> Completar sobras</label><label class="ck"><input type="checkbox" data-k="only"> Só esta imagem na folha</label></div></div>
     ${isShape(a)?`<div class="grid3">
       <label class="f">${a.cut==='circle'?'Diâmetro (cm)':'Lado (cm)'}<input data-k="csize" inputmode="decimal"></label>
       <label class="f">Arte<select data-k="cob"><option value="fit">Cabe dentro</option><option value="fill">Preenche tudo</option></select></label>
@@ -710,12 +876,13 @@ function renderArts(){
 function thumb(a){const c=document.createElement('canvas'),s=Math.min(1,128/Math.max(a.cutC.width,a.cutC.height));
   c.width=Math.max(1,a.cutC.width*s);c.height=Math.max(1,a.cutC.height*s);c.getContext('2d').drawImage(a.cutC,0,0,c.width,c.height);return c}
 function sizeInfo(){for(const a of arts){const el=document.querySelector(`.art[data-id="${a.id}"]`);if(!el)continue;
-  el.querySelector('[data-sz]').textContent=descSize(a)+(a.placed||a.extra?` · ${a.placed+a.extra} na montagem`:'');
+  el.querySelector('[data-sz]').textContent=descSize(a)+(a.cap?` · ${a.cap} por folha A4`:'')+(a.placed||a.extra?` · ${a.placed+a.extra} na montagem`:'');
   el.querySelector('[data-w]').textContent=a.big?'Não cabe na área útil da folha — diminua o tamanho.':''}}
 
 async function renderSheets(){
   await prepBlobs();
   const box=$('#sheets');
+  if(!sheets.length&&(trSheets.length||trs.length)){box.innerHTML='';return}
   if(!sheets.length){box.innerHTML=`<div class="empty"><h2>Nenhuma folha montada</h2><p>Suba uma arte e informe a altura ou a largura em cm. A folha A4 aparece aqui, já dentro das marcas de registro.</p></div>`;return}
   box.innerHTML=sheets.map((sh,i)=>`<div class="sheet"><div class="bar"><div><h3>Folha ${i+1} de ${sheets.length} · ${sh.fmt} · ${matNome()}</h3><span>${sh.items.length} peça(s)</span></div>
     <div><button data-svg="${i}">SVG p/ Studio</button><button class="p" data-st="${i}">PNG p/ Studio</button><button data-zip="${i}">Pacote (.zip)</button><button data-pdf="${i}">PDF</button><button data-png="${i}">Prévia PNG</button></div></div><div style="width:${(sh.pw/S.pw*100).toFixed(1)}%">${svgSheet(sh,'prev')}</div></div>`).join('');
@@ -739,7 +906,8 @@ function renderQuote(){
   if(c.n){L.push(`Montagem em ${matNome()} com corte:`);
     for(const a of arts){if(!a.cutC||a.big)continue;const t=a.placed+a.extra;if(!t)continue;
       L.push(`• ${a.name} — ${descSize(a)} — ${t} un.`+(a.extra?` (${a.placed} pedidas + ${a.extra} de brinde para completar a folha)`:''))}L.push('')}
-  const eq=ests.filter(e=>e.q>0);if(eq.length){L.push('Estampas (folha inteira):');for(const e of eq)L.push(`• ${e.nome} — ${e.q} folha(s) de ${e.mat==='arroz'?'papel de arroz':'açúcar'}`);L.push('')}
+  const tq=trs.filter(t=>num(t.q)>0);if(tq.length){L.push('Transfer:');for(const t of tq)L.push(`• ${t.nome} — ${t.uso==='susp'?`suspiro ${String(t.size).replace('.',',')} cm`:(()=>{const {w,h}=trWH(t);return`chocolate ${f1(w/10)} × ${f1(h/10)} cm`})()} — ${t.q} un.`+(t.extra?` (+ ${t.extra} de brinde para completar a folha)`:''));L.push('')}
+  const eq=ests.filter(e=>e.q>0);if(eq.length){L.push('Estampas (folha inteira):');for(const e of eq)L.push(`• ${e.nome} — ${e.q} folha(s) de ${e.mat==='arroz'?'papel de arroz':e.mat==='transfer'?'transfer':'açúcar'}`);L.push('')}
   for(const l of c.lines)L.push(`${l.q} × ${l.d} (${brl(l.u)}) = ${brl(l.t)}`);
   for(const l of c.out)L.push(`${l.q} × ${l.d} (${brl(l.u)}) = ${brl(l.t)}`);
   if(desc)L.push(`Desconto ${String(S.dpct).replace('.',',')}% nas folhas: − ${brl(desc)}`);if(taxa)L.push(`Criação/ajuste de arte: ${brl(taxa)}`);
@@ -753,7 +921,8 @@ function schedule(w){if(w==='layout')need='layout';clearTimeout(tm);tm=setTimeou
 async function run(){const w=need;need='quote';
   if(w==='layout'){$('#busy').textContent=arts.length?'Montando a folha…':'';await new Promise(r=>setTimeout(r,20));
     try{layout()}catch(e){console.error(e);toast('Erro ao montar: '+e.message)}
-    await renderSheets();sizeInfo();renderPedido();$('#busy').textContent=''}
+    try{layoutTr()}catch(e){console.error(e);toast('Erro no transfer: '+e.message)}
+    await renderSheets();renderTrSheets();sizeInfo();renderPedido();$('#busy').textContent=''}
   renderQuote()}
 
 const drop=$('#drop'),fi=$('#file');
@@ -763,11 +932,11 @@ fi.onchange=async()=>{for(const f of fi.files)await addFile(f);fi.value=''};
 drop.addEventListener('drop',async ev=>{for(const f of ev.dataTransfer.files)if(f.type.startsWith('image/'))await addFile(f)});
 window.addEventListener('paste',async ev=>{for(const it of ev.clipboardData?.items||[])if(it.type.startsWith('image/'))await addFile(it.getAsFile())});
 
-renderPedido();renderSheets();renderQuote();
+renderPedido();renderTrs();renderSheets();renderQuote();
 const setDl=d=>{dl=d;$('#dlh').textContent=''};
 setDl(null);
 if(window.claude&&window.claude.use)window.claude.use('downloads').then(setDl).catch(()=>setDl(null));
-window.__esp={ests,addEst,renderPedido,get SUG(){return SUG},png300,ped,outros,calc,arts,addFile,get sheets(){return sheets},svgSheet,pdfDoc,S,orcamentoPDF,pixCode,pacote};
+window.__esp={patFill,arts,trs,addTr,renderTrs,get trSheets(){return trSheets},trPNG,ests,addEst,renderPedido,get SUG(){return SUG},png300,ped,outros,calc,arts,addFile,get sheets(){return sheets},svgSheet,pdfDoc,S,orcamentoPDF,pixCode,pacote};
 }
 </script>
 </body>
